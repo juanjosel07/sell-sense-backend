@@ -42,6 +42,20 @@ router.post(
   AuthController.login,
 );
 
+router.post(
+  "/request-code",
+  check("email", "Email is required").notEmpty(),
+  handleInputErrors,
+  AuthController.requestConfirmationCode,
+);
+
+router.post(
+  "/forgot-password",
+  check("email", "Email is required").notEmpty(),
+  handleInputErrors,
+  AuthController.forgotPassword,
+);
+
 router.post("/logout", AuthController.logout);
 
 export default router;
