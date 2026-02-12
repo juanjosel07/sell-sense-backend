@@ -36,7 +36,7 @@ export class AuthController {
           "Account created successfully, check your email to confirm your account",
         );
     } catch (error) {
-      res.status(500).json("There was an error");
+      res.status(500).json({ error: "There was an error" });
     }
   };
 
@@ -58,7 +58,7 @@ export class AuthController {
       await Promise.allSettled([user.save(), tokenExists.deleteOne()]);
       res.send("Account confirmed successfully");
     } catch (error) {
-      res.status(500).json("There was an error");
+      res.status(500).json({ error: "There was an error" });
     }
   };
 
@@ -81,6 +81,7 @@ export class AuthController {
           name: user.name,
           token: token.token,
         });
+
         const error = new Error(
           "Account not confirmed, check your email to confirm your account",
         );
@@ -89,7 +90,6 @@ export class AuthController {
 
       const validPassword = await comparePassword(password, user.password);
       if (!validPassword) {
-        console.log(validPassword);
         const error = new Error("Invalid email or password");
         return res.status(401).json({ error: error.message });
       }
@@ -101,9 +101,9 @@ export class AuthController {
         maxAge: 1000 * 60 * 60 * 24 * 10,
       });
 
-      return res.json({ ok: true, msg: "Login successful" });
+      return res.send("Login successful");
     } catch (error) {
-      res.status(500).json("There was an error");
+      res.status(500).json({ error: "There was an error" });
     }
   };
 
@@ -116,7 +116,7 @@ export class AuthController {
       });
       return res.json({ ok: true, msg: "Logout successful" });
     } catch (error) {
-      res.status(500).json("There was an error");
+      res.status(500).json({ error: "There was an error" });
     }
   };
   static requestConfirmationCode = async (req: Request, res: Response) => {
@@ -128,14 +128,68 @@ export class AuthController {
         return res.status(404).json({ error: error.message });
       }
 
+      if (user.confirmed) {
+        const error = new Error("Account already confirmed");
+        return res.status(409).json({ error: error.message });
+      }
+
+      const token = new Token();
+      token.token = generateToken();
+      token.user = user._id;
+
       AuthEmail.sendConfirmationEmail({
         email: user.email,
         name: user.name,
         token: generateToken(),
       });
-      res.send("Confirmation code sent successfully");
+
+      await token.save();
+
+      res.send("New confirmation code sent successfully");
     } catch (error) {
-      res.status(500).json("There was an error");
+      res.status(500).json({ error: "There was an error" });
+    }
+  };
+
+  static forgotPassword = async (req: Request, res: Response) => {
+    try {
+      const { email } = req.body;
+
+      const user = await User.findOne({ email });
+      if (!user) {
+        const error = new Error("User not found");
+        return res.status(404).json({ error: error.message });
+      }
+
+      const token = new Token();
+      token.token = generateToken();
+      token.user = user._id;
+
+      await token.save();
+
+      AuthEmail.sendForgotPasswordEmail({
+        email: user.email,
+        name: user.name,
+        token: token.token,
+      });
+
+      res.send("Check your email to reset your password");
+    } catch (error) {
+      res.status(500).json({ error: "There was an error" });
+    }
+  };
+
+  static validateToken = async (req: Request, res: Response) => {
+    try {
+      const { token } = req.body;
+      const tokenExists = await Token.findOne({ token });
+      if (!tokenExists) {
+        const error = new Error("Invalid token");
+        return res.status(404).json({ error: error.message });
+      }
+      res.send("Token is valid, you can reset your password");
+    } catch (error) {
+      res.status(500).json({ error: "There was an error" });
     }
   };
 }
